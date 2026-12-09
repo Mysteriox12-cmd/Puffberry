@@ -1,0 +1,62 @@
+[
+  {
+    "id": "croissant",
+    "price": 350,
+    "images": [
+      "/images/Croiss-Delice-01.png",
+      "/images/Croiss-Delice-06.png",
+      "/images/Croiss-Delice-08.png"
+    ],
+    "name": {
+      "fr": "Croissant doré",
+      "en": "Golden croissant",
+      "sw": "Kroisanti ya dhahabu"
+    },
+    "category": "croissants"
+  },
+  {
+    "id": "rectangle",
+    "price": 450,
+    "images": [
+      "/images/Croiss-Delice-02.png",
+      "/images/Croiss-Delice-03.png"
+    ],
+    "name": {
+      "fr": "Feuilleté classique",
+      "en": "Classic pastry",
+      "sw": "Keki ya tabaka"
+    },
+    "category": "feuilletes"
+  },
+  {
+    "id": "tresse",
+    "price": 500,
+    "images": [
+      "/images/Croiss-Delice-04.png",
+      "/images/Croiss-Delice-05.png",
+      "/images/Croiss-Delice-07.png"
+    ],
+    "name": {
+      "fr": "Feuilleté tressé",
+      "en": "Braided pastry",
+      "sw": "Keki iliyosukwa"
+    },
+    "category": "feuilletes"
+  },
+  {
+    "id": "triangle",
+    "price": 450,
+    "images": [
+      "/images/Croiss-Delice-09.png",
+      "/images/Croiss-Delice-10.png",
+      "/images/Croiss-Delice-11.png",
+      "/images/Croiss-Delice-12.png"
+    ],
+    "name": {
+      "fr": "Chausson triangulaire",
+      "en": "Triangular filled pastry",
+      "sw": "Keki ya pembetatu"
+    },
+    "category": "chaussons"
+  }
+]
