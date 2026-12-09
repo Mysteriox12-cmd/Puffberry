@@ -2,6 +2,7 @@
 const $ = (q, root = document) => root.querySelector(q);
 const $$ = (q, root = document) => [...root.querySelectorAll(q)];
 const page = document.body.dataset.page;
+const catalogueOnly = window.CROISS_CONFIG?.mode === 'catalogue';
 function readStore(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
 function saveStore(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { toast(t('storageWarning')); return false; } }
 let lang = readStore('cd-language', 'fr');
@@ -38,6 +39,7 @@ function translate() {
  if(catalogue.length){if($('.hero-pastry'))$('.hero-pastry').alt=nameOf(product('croissant'));if($('.story-image img'))$('.story-image img').alt=nameOf(product('tresse'));renderProducts();renderCart();if(activeOrder)renderTracking(activeOrder);if(adminToken)renderAdmin();}
 }
 async function api(path, options = {}) {
+ if(catalogueOnly && path.startsWith('/api/')) throw new Error('ordersUnavailable');
  try {
   const response = await fetch(path, {cache:'no-store',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
   let body; try { body=await response.json(); } catch { throw new Error('offline'); }
@@ -67,22 +69,22 @@ function addToCart(id,img) {
  if((cart[id]||0)>=30||count()>=60)return toast(t('limit'));
  cart[id]=(cart[id]||0)+1;saveStore('cd-cart',cart);renderCart();flyToBasket(img);toast(`${nameOf(product(id))} · ${t('added')}`);
 }
-function emptyMarkup() { return `<div class="empty">${basketSVG}<p>${t('empty')}</p><a class="under-link" href="/boutique.html">${t('discover')}</a></div>`; }
+function emptyMarkup() { return `<div class="empty">${basketSVG}<p>${t('empty')}</p><a class="under-link" href="./boutique.html">${t('discover')}</a></div>`; }
 function lineMarkup() { return catalogue.filter(p=>cart[p.id]>0).map(p=>`<div class="basket-line" data-item="${p.id}"><img src="${p.images[0]}" alt="${escapeHTML(nameOf(p))}"><div><p class="line-name">${escapeHTML(nameOf(p))}</p><p class="line-unit">${money(p.price)} / ${t('item')}</p><div class="quantity-control"><button data-change="-1" aria-label="${t('decrease')} — ${escapeHTML(nameOf(p))}">−</button><span aria-label="${t('quantity')}">${cart[p.id]}</span><button data-change="1" aria-label="${t('increase')} — ${escapeHTML(nameOf(p))}" ${(cart[p.id]>=30||count()>=60)?'disabled':''}>+</button></div></div><div class="line-end"><strong>${money(p.price*cart[p.id])}</strong><button class="remove" data-remove="${p.id}">${t('remove')}</button></div></div>`).join(''); }
 function renderCart() {
  $('#cart-count').textContent=count();$('#cart-total').textContent=money(total());
  $('#cart-lines').innerHTML=count()?lineMarkup():emptyMarkup();
  $('#cart-checkout').setAttribute('aria-disabled',String(!count()));$('#cart-checkout').tabIndex=count()?0:-1;
- if($('#checkout-lines')){ $('#checkout-lines').innerHTML=count()?lineMarkup():emptyMarkup();$('#checkout-total').textContent=money(total());$('#to-payment').disabled=!count();$('#place-order').disabled=!count();if(!count())showReview();}
+ if($('#checkout-lines')){ $('#checkout-lines').innerHTML=count()?lineMarkup():emptyMarkup();$('#checkout-total').textContent=money(total());$('#to-payment').disabled=catalogueOnly||!count();$('#place-order').disabled=catalogueOnly||!count();if(!count())showReview();}
  $$('.basket-line').forEach(line=>{
   $$('[data-change]',line).forEach(button=>button.onclick=()=>{const id=line.dataset.item;const delta=Number(button.dataset.change);if(delta>0&&(cart[id]>=30||count()>=60))return toast(t('limit'));const area=line.closest('#checkout-lines') || $('#cart-lines');cart[id]+=delta;if(cart[id]<=0)delete cart[id];saveStore('cd-cart',cart);renderCart();const selector=`[data-item="${id}"] [data-change="${delta}"]`;$(selector,area)?.focus();});
   $('[data-remove]',line).onclick=()=>{delete cart[line.dataset.item];saveStore('cd-cart',cart);renderCart();};
  });
 }
 function showReview(){if(!$('#review-panel'))return;$('#review-panel').hidden=false;$('#payment-panel').hidden=true;$('#review-step').classList.add('current');$('#payment-step').classList.remove('current');}
-function showPayment(){if(!count())return;$('#review-panel').hidden=true;$('#payment-panel').hidden=false;$('#review-step').classList.remove('current');$('#payment-step').classList.add('current');$('#customer-name').focus();}
+function showPayment(){if(catalogueOnly||!count())return;$('#review-panel').hidden=true;$('#payment-panel').hidden=false;$('#review-step').classList.remove('current');$('#payment-step').classList.add('current');$('#customer-name').focus();}
 async function submitOrder(event) {
- event.preventDefault();const button=$('#place-order');if(button.disabled)return;
+ event.preventDefault();if(catalogueOnly)return toast(t('ordersUnavailable'));const button=$('#place-order');if(button.disabled)return;
  if(!count())return toast(t('nothing'));
  const data=Object.fromEntries(new FormData(event.currentTarget));data.items=Object.entries(cart).map(([id,quantity])=>({id,quantity}));data.items.sort((a,b)=>a.id.localeCompare(b.id));
  const serialized=JSON.stringify(data);const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(serialized));const fingerprint=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
@@ -92,10 +94,11 @@ async function submitOrder(event) {
   const order=await api('/api/orders',{method:'POST',body:serialized,headers:{'Idempotency-Key':draft.id,'X-Order-Token':draft.token}});
   const saved={id:order.id,token:draft.token};savedOrders=savedOrders.filter(o=>o.id!==order.id);savedOrders.push(saved);
   if(!saveStore('cd-orders',savedOrders))return;
-  cart={};saveStore('cd-cart',cart);saveStore('cd-draft',null);location.href='/suivi.html#'+encodeURIComponent(order.id);
+  cart={};saveStore('cd-cart',cart);saveStore('cd-draft',null);location.href='./suivi.html#'+encodeURIComponent(order.id);
  }catch(e){showError(e,$('#form-error'));}finally{button.disabled=false;button.textContent=t('place');}
 }
 async function loadTracking(id, silent=false) {
+ if(catalogueOnly){$('#tracking-content').innerHTML=`<section class="panel"><p>${escapeHTML(t('ordersUnavailable'))}</p><a class="under-link" href="./boutique.html">${t('discover')}</a></section>`;return;}
  const saved=savedOrders.find(o=>o.id===id)||savedOrders.at(-1);
  if(!saved){$('#tracking-content').innerHTML=`<section class="panel">${emptyMarkup()}<p>${t('noOrder')}</p></section>`;return;}
  if(!silent)$('#tracking-content').innerHTML=`<p role="status">${t('loading')}</p>`;
@@ -105,11 +108,12 @@ async function loadTracking(id, silent=false) {
 function renderTracking(order) {
  if(page!=='tracking')return;
  const statusIndex=['waiting','preparing','ready','completed'].indexOf(order.status);
- $('#tracking-content').innerHTML=`<div class="tracking-toolbar"><label>${t('savedOrders')} <select id="order-select" class="notranslate">${savedOrders.map(o=>`<option value="${escapeHTML(o.id)}" ${o.id===order.id?'selected':''}>${escapeHTML(o.id)}</option>`).join('')}</select></label><button class="text-button" id="refresh-tracking">${t('refresh')}</button></div><section class="panel tracking-card"><div class="success-symbol" aria-hidden="true">${order.status==='cancelled'?'×':'✓'}</div><div class="tracking-top"><div><p class="eyebrow">${t('reference')}</p><h2 class="reference notranslate">${escapeHTML(order.id)}</h2></div><span class="badge">${t(order.status)}</span></div><p>${t('receivedText')}</p>${statusIndex>=0?`<ol class="progress-steps">${['waiting','preparing','ready','completed'].map((s,i)=>`<li class="${i<=statusIndex?'done':''}" ${i===statusIndex?'aria-current="step"':''}>${t(s)}</li>`).join('')}</ol>`:''}${order.position?`<div class="queue"><span class="queue-number">${order.position}</span><div><strong>${t('position')}</strong><p>${t('ahead')}</p></div></div><p class="fine">${t('queueInfo')}</p>`:''}<div>${order.items.map(item=>`<div class="order-details"><span>${item.quantity} × ${escapeHTML(product(item.id)?nameOf(product(item.id)):item.id)}</span><strong>${money(item.price*item.quantity)}</strong></div>`).join('')}</div><div class="total-box"><strong>${t('total')}</strong><strong>${money(order.total)}</strong></div><div class="order-details"><span>${t(order.method)}</span><span class="badge">${t(order.payment)}</span></div>${order.method==='interac'&&order.payment!=='paid'&&order.status!=='cancelled'?`<div class="transfer-box notranslate"><h3>${t('interac')}</h3><p>${t('recipient')} : <strong>${escapeHTML(config.interac.recipient)}</strong></p><p>${t('transferEmail')} : <strong>${escapeHTML(config.interac.email)}</strong> <button class="text-button" data-copy="email">${t('copy')}</button></p><p>${t('reference')} : <strong>${escapeHTML(order.id)}</strong> <button class="text-button" data-copy="reference">${t('copy')}</button></p><p class="fine">${t('transferNote')}</p></div>`:''}<p class="fine">${t('lastUpdate')} : ${new Date().toLocaleTimeString(lang)} </p><a class="under-link" href="/boutique.html">${t('continue')}</a></section>`;
+ $('#tracking-content').innerHTML=`<div class="tracking-toolbar"><label>${t('savedOrders')} <select id="order-select" class="notranslate">${savedOrders.map(o=>`<option value="${escapeHTML(o.id)}" ${o.id===order.id?'selected':''}>${escapeHTML(o.id)}</option>`).join('')}</select></label><button class="text-button" id="refresh-tracking">${t('refresh')}</button></div><section class="panel tracking-card"><div class="success-symbol" aria-hidden="true">${order.status==='cancelled'?'×':'✓'}</div><div class="tracking-top"><div><p class="eyebrow">${t('reference')}</p><h2 class="reference notranslate">${escapeHTML(order.id)}</h2></div><span class="badge">${t(order.status)}</span></div><p>${t('receivedText')}</p>${statusIndex>=0?`<ol class="progress-steps">${['waiting','preparing','ready','completed'].map((s,i)=>`<li class="${i<=statusIndex?'done':''}" ${i===statusIndex?'aria-current="step"':''}>${t(s)}</li>`).join('')}</ol>`:''}${order.position?`<div class="queue"><span class="queue-number">${order.position}</span><div><strong>${t('position')}</strong><p>${t('ahead')}</p></div></div><p class="fine">${t('queueInfo')}</p>`:''}<div>${order.items.map(item=>`<div class="order-details"><span>${item.quantity} × ${escapeHTML(product(item.id)?nameOf(product(item.id)):item.id)}</span><strong>${money(item.price*item.quantity)}</strong></div>`).join('')}</div><div class="total-box"><strong>${t('total')}</strong><strong>${money(order.total)}</strong></div><div class="order-details"><span>${t(order.method)}</span><span class="badge">${t(order.payment)}</span></div>${order.method==='interac'&&order.payment!=='paid'&&order.status!=='cancelled'?`<div class="transfer-box notranslate"><h3>${t('interac')}</h3><p>${t('recipient')} : <strong>${escapeHTML(config.interac.recipient)}</strong></p><p>${t('transferEmail')} : <strong>${escapeHTML(config.interac.email)}</strong> <button class="text-button" data-copy="email">${t('copy')}</button></p><p>${t('reference')} : <strong>${escapeHTML(order.id)}</strong> <button class="text-button" data-copy="reference">${t('copy')}</button></p><p class="fine">${t('transferNote')}</p></div>`:''}<p class="fine">${t('lastUpdate')} : ${new Date().toLocaleTimeString(lang)} </p><a class="under-link" href="./boutique.html">${t('continue')}</a></section>`;
  $('#order-select').onchange=e=>{location.hash=e.target.value;loadTracking(e.target.value);};$('#refresh-tracking').onclick=()=>loadTracking(order.id,true);
  $$('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy==='email'?config.interac.email:order.id);toast(t('copied'));}catch{toast(t('copyFail'));}});
 }
 async function loadAdmin() {
+ if(catalogueOnly)return toast(t('ordersUnavailable'));
  try {const data=await api('/api/admin/orders',{headers:{Authorization:'Bearer '+adminToken}});adminOrders=data.orders;$('#admin-login').hidden=true;$('#admin-board').hidden=false;$('#admin-error').textContent='';renderAdmin();}
  catch(e){showError(e,$('#admin-error'));if(e.message==='unauthorized'){adminToken='';$('#admin-board').hidden=true;$('#admin-login').hidden=false;}}
 }
@@ -162,10 +166,34 @@ $('#admin-refresh')?.addEventListener('click',loadAdmin);$('#logout')?.addEventL
 $$('[data-admin-filter]').forEach(b=>b.onclick=()=>{adminFilter=b.dataset.adminFilter;$$('[data-admin-filter]').forEach(x=>x.classList.toggle('selected',x===b));renderAdmin();});
 window.addEventListener('storage',e=>{if(e.key==='cd-cart'){const value=readStore('cd-cart',{});cart={};for(const p of catalogue){const n=value?.[p.id];if(Number.isInteger(n)&&n>0&&n<=30&&count()+n<=60)cart[p.id]=n;}renderCart();}});
 async function init(){
+ if(catalogueOnly)setupCatalogueMode();
  translate();
- try{config=await api('/api/catalogue');catalogue=config.products;const clean={};let units=0;for(const p of catalogue){const n=cart[p.id];if(Number.isInteger(n)&&n>0&&n<=30&&units+n<=60){clean[p.id]=n;units+=n;}}cart=clean;translate();if($('#interac-option'))$('#interac-option').hidden=!config.interac.enabled;
+ try{config=catalogueOnly?{products:await api('./catalogue.json'),interac:{enabled:false},translation:{enabled:false}}:await api('/api/catalogue');catalogue=config.products;const clean={};let units=0;for(const p of catalogue){const n=cart[p.id];if(Number.isInteger(n)&&n>0&&n<=30&&units+n<=60){clean[p.id]=n;units+=n;}}cart=clean;translate();if($('#interac-option'))$('#interac-option').hidden=!config.interac.enabled;
  if(config.translation?.enabled){api('/api/languages').then(data=>populateAutoLanguages(Object.fromEntries(data.languages.map(l=>[l.code,l.name])))).catch(()=>{});}
  if(page==='tracking'){await loadTracking(decodeURIComponent(location.hash.slice(1)));trackingTimer=setInterval(()=>{if(!document.hidden&&activeOrder&&['waiting','preparing','ready'].includes(activeOrder.status))loadTracking(activeOrder.id,true);},20000);}
- }catch(e){const grid=$('#product-grid');if(grid)grid.innerHTML=`<div class="panel"><p class="error">${escapeHTML(t('offline'))}</p><p>${t('serverRequired')}</p></div>`;$('#to-payment')&&( $('#to-payment').disabled=true);toast(t('offline'));}
+ }catch(e){const grid=$('#product-grid');if(grid)grid.innerHTML=`<div class="panel"><p class="error">${escapeHTML(t(catalogueOnly?'catalogueRetry':'offline'))}</p><p>${t(catalogueOnly?'catalogueRetry':'serverRequired')}</p></div>`;$('#to-payment')&&( $('#to-payment').disabled=true);toast(t(catalogueOnly?'catalogueRetry':'offline'));}
+}
+function setupCatalogueMode() {
+ const notice=document.createElement('p');notice.className='catalogue-notice';notice.dataset.t='catalogueNotice';
+ $('.header').after(notice);
+ const relabel=(selector,key)=>$$(selector).forEach(n=>n.dataset.t=key);
+ relabel('[data-t="checkout"]','basketReview');
+ if(page==='payment'){
+  relabel('[data-t="paymentTitle"]','basketReview');
+  relabel('[data-t="paymentIntro"]','basketIntro');
+  relabel('[data-t="verifyText"]','ordersUnavailable');
+  $('.steps').hidden=true;$('#to-payment').hidden=true;
+  $('[data-t="checkoutHint"]').hidden=true;
+  $$('#order-form input, #order-form textarea, #order-form button').forEach(n=>n.disabled=true);
+ }
+ if(page==='tracking'){
+  relabel('[data-t="trackingTitle"]','trackingUnavailable');
+  relabel('[data-t="trackingText"]','ordersUnavailable');
+ }
+ if(page==='admin'){
+  $('#admin-login').hidden=true;
+  relabel('[data-t="adminIntro"]','ordersUnavailable');
+ }
 }
 init();
+

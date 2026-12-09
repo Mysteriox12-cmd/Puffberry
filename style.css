@@ -7,3 +7,6 @@
 #auto-language{display:block;width:100%;border:1px solid var(--line);background:white;border-radius:5px;padding:12px;margin:8px 0 20px}#language{max-width:100px}html[dir=rtl] .hero-seal{direction:ltr}html[dir=rtl] .cart-dialog{inset:0 auto 0 0}html[dir=rtl] .hero .under-link{margin-left:0;margin-right:22px}.brand-flower,.hero-star,.shop-star,.ticker i,.story-image span{font-family:Georgia,serif;font-variant-emoji:text}html[dir=rtl] .hero-copy{direction:rtl}html[dir=rtl] .line-end{text-align:left}
 
 @media(max-width:650px){#language{width:52px;max-width:52px;padding-inline:3px}.header-tools{gap:4px}.cart-trigger{gap:4px;padding:5px}.header>.brand{gap:8px}}
+
+
+.catalogue-notice{margin:0;padding:10px 5vw;text-align:center;font-size:.82rem;background:var(--cream);color:var(--green);border-bottom:1px solid var(--line)}

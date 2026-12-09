@@ -1,0 +1,11 @@
+exclude:
+  - server.py
+  - lancer.py
+  - DEMARRER.sh
+  - test_server.py
+  - README.md
+  - messages.en.json
+  - data
+  - orders.sqlite3
+  - orders.sqlite3-shm
+  - orders.sqlite3-wal
