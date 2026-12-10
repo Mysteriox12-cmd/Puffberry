@@ -2,16 +2,18 @@
 const $ = (q, root = document) => root.querySelector(q);
 const $$ = (q, root = document) => [...root.querySelectorAll(q)];
 const page = document.body.dataset.page;
-const catalogueOnly = window.CROISS_CONFIG?.mode === 'catalogue';
+const apiBase = (window.CROISS_CONFIG?.apiBase || '').replace(/\/$/, '');
+const catalogueOnly = window.CROISS_CONFIG?.mode === 'catalogue' && !apiBase;
 function readStore(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
 function saveStore(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { toast(t('storageWarning')); return false; } }
 let lang = readStore('cd-language', 'fr');
 const cachedTranslation = readStore('cd-auto-translation', null);
-if (cachedTranslation && cachedTranslation.version===1 && cachedTranslation.lang === lang && cachedTranslation.messages) translations[lang] = cachedTranslation.messages;
+if (cachedTranslation && cachedTranslation.version===2 && cachedTranslation.lang === lang && cachedTranslation.messages) translations[lang] = cachedTranslation.messages;
 if (!translations[lang]) lang = 'fr';
 let cart = readStore('cd-cart', {});
 if (!cart || typeof cart !== 'object' || Array.isArray(cart)) cart = {};
 let catalogue = [], config = {}, filter = 'all', motionPaused = false, adminToken = '', adminFilter = 'active', adminOrders = [], activeOrder = null, trackingTimer;
+let adminRefreshTimer, adminUpdated = null, adminBusy = false;
 let savedOrders = readStore('cd-orders', []);
 if (!Array.isArray(savedOrders)) savedOrders = [];
 savedOrders = savedOrders.filter(x => x && typeof x.id === 'string' && typeof x.token === 'string');
@@ -28,7 +30,7 @@ let toastTimer;
 function toast(message) { const node = $('#toast'); node.textContent = message; node.classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => node.classList.remove('visible'), 4200); }
 function translate() {
  document.documentElement.lang = lang;
- document.title = t({home:'home',shop:'shop',payment:'paymentTitle',tracking:'track',admin:'admin'}[page]) + ' · Croiss’Delice';
+ document.title = t(catalogueOnly && page==='payment' ? 'basketReview' : {home:'home',shop:'shop',payment:'paymentTitle',tracking:'track',admin:'admin'}[page]) + ' · Puffberry';
  document.documentElement.dir = ['ar','he','fa','ur'].includes(lang) ? 'rtl' : 'ltr';
  if (!$('#language').querySelector(`option[value="${lang}"]`)) { const option = document.createElement('option');option.value=lang;option.textContent=lang.toUpperCase();$('#language').insertBefore(option,$('#language').lastElementChild); }
  $$('[data-t]').forEach(node => node.textContent = t(node.dataset.t));
@@ -41,7 +43,7 @@ function translate() {
 async function api(path, options = {}) {
  if(catalogueOnly && path.startsWith('/api/')) throw new Error('ordersUnavailable');
  try {
-  const response = await fetch(path, {cache:'no-store',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
+  const response = await fetch(path.startsWith('/api/') ? apiBase + path : path, {cache:'no-store',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
   let body; try { body=await response.json(); } catch { throw new Error('offline'); }
   if(!response.ok) throw new Error(body.error || 'genericError');
   return body;
@@ -84,18 +86,20 @@ function renderCart() {
 function showReview(){if(!$('#review-panel'))return;$('#review-panel').hidden=false;$('#payment-panel').hidden=true;$('#review-step').classList.add('current');$('#payment-step').classList.remove('current');}
 function showPayment(){if(catalogueOnly||!count())return;$('#review-panel').hidden=true;$('#payment-panel').hidden=false;$('#review-step').classList.remove('current');$('#payment-step').classList.add('current');$('#customer-name').focus();}
 async function submitOrder(event) {
- event.preventDefault();if(catalogueOnly)return toast(t('ordersUnavailable'));const button=$('#place-order');if(button.disabled)return;
+ event.preventDefault();if(catalogueOnly)return toast(t('ordersUnavailable'));
+ const button=$('#place-order');if(button.disabled)return;
  if(!count())return toast(t('nothing'));
- const data=Object.fromEntries(new FormData(event.currentTarget));data.items=Object.entries(cart).map(([id,quantity])=>({id,quantity}));data.items.sort((a,b)=>a.id.localeCompare(b.id));
- const serialized=JSON.stringify(data);const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(serialized));const fingerprint=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
- if(!draft||draft.fingerprint!==fingerprint){draft={id:crypto.randomUUID(),token:crypto.randomUUID(),fingerprint};if(!saveStore('cd-draft',draft))return;}
  button.disabled=true;button.textContent=t('placing');$('#form-error').textContent='';
  try {
+  if(!globalThis.crypto?.subtle || !globalThis.crypto?.randomUUID)throw new Error('secureRequired');
+  const data=Object.fromEntries(new FormData(event.currentTarget));data.items=Object.entries(cart).map(([id,quantity])=>({id,quantity})).sort((a,b)=>a.id.localeCompare(b.id));
+  const serialized=JSON.stringify(data);const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(serialized));const fingerprint=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+  if(!draft||draft.fingerprint!==fingerprint){draft={id:crypto.randomUUID(),token:crypto.randomUUID(),fingerprint};if(!saveStore('cd-draft',draft))return;}
   const order=await api('/api/orders',{method:'POST',body:serialized,headers:{'Idempotency-Key':draft.id,'X-Order-Token':draft.token}});
   const saved={id:order.id,token:draft.token};savedOrders=savedOrders.filter(o=>o.id!==order.id);savedOrders.push(saved);
   if(!saveStore('cd-orders',savedOrders))return;
   cart={};saveStore('cd-cart',cart);saveStore('cd-draft',null);location.href='./suivi.html#'+encodeURIComponent(order.id);
- }catch(e){showError(e,$('#form-error'));}finally{button.disabled=false;button.textContent=t('place');}
+ }catch(e){showError(e,$('#form-error'));}finally{button.disabled=!count();button.textContent=t('place');}
 }
 async function loadTracking(id, silent=false) {
  if(catalogueOnly){$('#tracking-content').innerHTML=`<section class="panel"><p>${escapeHTML(t('ordersUnavailable'))}</p><a class="under-link" href="./boutique.html">${t('discover')}</a></section>`;return;}
@@ -114,12 +118,33 @@ function renderTracking(order) {
 }
 async function loadAdmin() {
  if(catalogueOnly)return toast(t('ordersUnavailable'));
- try {const data=await api('/api/admin/orders',{headers:{Authorization:'Bearer '+adminToken}});adminOrders=data.orders;$('#admin-login').hidden=true;$('#admin-board').hidden=false;$('#admin-error').textContent='';renderAdmin();}
- catch(e){showError(e,$('#admin-error'));if(e.message==='unauthorized'){adminToken='';$('#admin-board').hidden=true;$('#admin-login').hidden=false;}}
+ if(!adminToken || adminBusy)return;
+ const token=adminToken;adminBusy=true;
+ try {
+  const data=await api('/api/admin/orders',{headers:{Authorization:'Bearer '+token}});
+  if(adminToken!==token)return;
+  adminOrders=data.orders;adminUpdated=new Date();
+  $('#admin-login').hidden=true;$('#admin-board').hidden=false;$('#admin-error').textContent='';renderAdmin();
+  if(!adminRefreshTimer)adminRefreshTimer=setInterval(()=>{if(!document.hidden&&adminToken)loadAdmin();},20000);
+ } catch(e){
+  if(adminToken!==token)return;
+  showError(e,$('#admin-error'));
+  if(e.message==='unauthorized')logoutAdmin();
+ } finally {adminBusy=false;}
+}
+function logoutAdmin(){
+ adminToken='';adminOrders=[];adminUpdated=null;clearInterval(adminRefreshTimer);adminRefreshTimer=null;
+ $('#admin-orders').replaceChildren();$('#admin-summary').replaceChildren();$('#admin-results').textContent='';$('#admin-updated').textContent='';
+ $('#admin-board').hidden=true;$('#admin-login').hidden=false;
 }
 function renderAdmin() {
- const list=adminOrders.filter(o=>adminFilter==='active'?['waiting','preparing','ready'].includes(o.status):['completed','cancelled'].includes(o.status));
- $('#admin-orders').innerHTML=list.length?list.map(o=>`<article class="panel admin-order notranslate"><div class="tracking-top"><h2>${escapeHTML(o.id)} <span class="badge">${t(o.status)}</span></h2><strong>${money(o.total)}</strong></div><p>${escapeHTML(o.name)} · ${escapeHTML(o.email)}<br>${new Date(o.created*1000).toLocaleString(lang)} · ${t(o.method)} · ${t(o.payment)}${o.position?` · ${t('position')} ${o.position}`:''}</p><p>${o.items.map(i=>`${i.quantity} × ${escapeHTML(product(i.id)?nameOf(product(i.id)):i.id)}`).join(' · ')}</p>${o.note?`<p>${escapeHTML(o.note)}</p>`:''}<div class="admin-actions">${o.status==='waiting'?`<button class="button" data-status="preparing" data-id="${o.id}">${t('start')}</button>`:''}${o.status==='preparing'?`<button class="button" data-status="ready" data-id="${o.id}">${t('readyAction')}</button>`:''}${o.status==='ready'?`<button class="button" data-status="completed" data-id="${o.id}" ${o.payment!=='paid'?'disabled':''}>${t('finish')}</button>`:''}${o.payment!=='paid'&&o.status!=='cancelled'?`<button class="button light" data-paid="${o.id}">${t('paidAction')}</button>`:''}${['waiting','preparing','ready'].includes(o.status)?`<button class="text-button" data-status="cancelled" data-id="${o.id}">${t('cancel')}</button>`:''}</div></article>`).join(''):`<p>${t('noOrders')}</p>`;
+ const query=($('#order-search')?.value||'').trim().toLocaleLowerCase();
+ const status=$('#order-status')?.value||'all';
+ const list=adminOrders.filter(o=>(adminFilter==='active'?['waiting','preparing','ready'].includes(o.status):['completed','cancelled'].includes(o.status)) && (status==='all'||o.status===status) && (!query||[o.id,o.name,o.email].some(v=>String(v||'').toLocaleLowerCase().includes(query))));
+ $('#admin-summary').innerHTML=['waiting','preparing','ready'].map(state=>`<div class="admin-stat"><span>${t(state)}</span><strong>${adminOrders.filter(o=>o.status===state).length}</strong></div>`).join('');
+ $('#admin-results').textContent=`${list.length} ${t('ordersShown')}`;
+ $('#admin-updated').textContent=adminUpdated?`${t('lastUpdate')} : ${adminUpdated.toLocaleTimeString(lang)}`:'';
+ $('#admin-orders').innerHTML=list.length?list.map(o=>`<article class="panel admin-order notranslate"><div class="tracking-top"><h2>${escapeHTML(o.id)} <span class="badge">${t(o.status)}</span></h2><strong>${money(o.total)}</strong></div><p>${escapeHTML(o.name)} · ${escapeHTML(o.email)}<br>${new Date(o.created*1000).toLocaleString(lang)} · ${t(o.method)} · ${t(o.payment)}${o.position?` · ${t('position')} ${o.position}`:''}</p><p>${o.items.map(i=>`${i.quantity} × ${escapeHTML(product(i.id)?nameOf(product(i.id)):i.id)}`).join(' · ')}</p>${o.note?`<p>${escapeHTML(o.note)}</p>`:''}<div class="admin-actions">${o.status==='waiting'?`<button class="button" data-status="preparing" data-id="${o.id}">${t('start')}</button>`:''}${o.status==='preparing'?`<button class="button" data-status="ready" data-id="${o.id}">${t('readyAction')}</button>`:''}${o.status==='ready'?`<button class="button" data-status="completed" data-id="${o.id}" ${o.payment!=='paid'?'disabled':''}>${t('finish')}</button>`:''}${o.payment!=='paid'&&o.status!=='cancelled'?`<button class="button light" data-paid="${o.id}">${t('paidAction')}</button>`:''}${['waiting','preparing','ready'].includes(o.status)?`<button class="text-button" data-status="cancelled" data-id="${o.id}">${t('cancel')}</button>`:''}</div></article>`).join(''):`<p>${t(query||status!=='all'?'noMatchingOrders':'noOrders')}</p>`;
  $$('[data-status]').forEach(b=>b.onclick=()=>{if(b.dataset.status==='cancelled'&&!confirm(t('confirmCancel')))return;updateOrder(b.dataset.id,{status:b.dataset.status},b);});
  $$('[data-paid]').forEach(b=>b.onclick=()=>{if(confirm(t('confirmPaid')))updateOrder(b.dataset.paid,{payment:'paid'},b);});
 }
@@ -151,10 +176,10 @@ $('#enable-translation').onclick=async()=>{
   if(!messages || !Object.values(messages).every(v=>typeof v==='string'))throw new Error('translationFail');
   // A remote translation is plain text, never executable markup.
   messages=Object.fromEntries(Object.entries(messages).map(([key,value])=>[key,value.replace(/[<>]/g,'')]));
-  translations[target]=messages;lang=target;saveStore('cd-auto-translation',{lang:target,messages,version:1});saveStore('cd-language',lang);translate();message.textContent='';$('#translation-dialog').close();
+  translations[target]=messages;lang=target;saveStore('cd-auto-translation',{lang:target,messages,version:2});saveStore('cd-language',lang);translate();message.textContent='';$('#translation-dialog').close();
  }catch(e){
   if(config.translation?.enabled) {
-   try {const result=await api('/api/translations/'+encodeURIComponent(target));const messages=Object.fromEntries(Object.entries(result.messages).map(([k,v])=>[k,String(v).replace(/[<>]/g,'')]));translations[target]=messages;lang=target;saveStore('cd-auto-translation',{lang,messages,version:1});saveStore('cd-language',lang);translate();$('#translation-dialog').close();} catch {message.textContent=t('translationFail');}
+   try {const result=await api('/api/translations/'+encodeURIComponent(target));const messages=Object.fromEntries(Object.entries(result.messages).map(([k,v])=>[k,String(v).replace(/[<>]/g,'')]));translations[target]=messages;lang=target;saveStore('cd-auto-translation',{lang,messages,version:2});saveStore('cd-language',lang);translate();$('#translation-dialog').close();} catch {message.textContent=t('translationFail');}
   }else message.textContent=t('translationFail');
  }finally{translator?.destroy();button.disabled=false;}
 };
@@ -162,8 +187,10 @@ $$('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;$$('[data-
 $('#motion-toggle')?.addEventListener('click',e=>{motionPaused=!motionPaused;document.body.classList.toggle('motion-paused',motionPaused);e.currentTarget.textContent=t(motionPaused?'play':'pause');});
 $('#to-payment')?.addEventListener('click',showPayment);$('#back-review')?.addEventListener('click',showReview);$('#review-step')?.addEventListener('click',showReview);$('#order-form')?.addEventListener('submit',submitOrder);
 $('#admin-login')?.addEventListener('submit',e=>{e.preventDefault();adminToken=$('#admin-key').value;$('#admin-key').value='';loadAdmin();});
-$('#admin-refresh')?.addEventListener('click',loadAdmin);$('#logout')?.addEventListener('click',()=>{adminToken='';adminOrders=[];$('#admin-orders').innerHTML='';$('#admin-board').hidden=true;$('#admin-login').hidden=false;});
-$$('[data-admin-filter]').forEach(b=>b.onclick=()=>{adminFilter=b.dataset.adminFilter;$$('[data-admin-filter]').forEach(x=>x.classList.toggle('selected',x===b));renderAdmin();});
+$('#admin-refresh')?.addEventListener('click',loadAdmin);$('#logout')?.addEventListener('click',logoutAdmin);
+$('#order-search')?.addEventListener('input',renderAdmin);
+$('#order-status')?.addEventListener('change',renderAdmin);
+$$('[data-admin-filter]').forEach(b=>b.onclick=()=>{adminFilter=b.dataset.adminFilter;$('#order-status').value='all';$$('[data-admin-filter]').forEach(x=>x.classList.toggle('selected',x===b));renderAdmin();});
 window.addEventListener('storage',e=>{if(e.key==='cd-cart'){const value=readStore('cd-cart',{});cart={};for(const p of catalogue){const n=value?.[p.id];if(Number.isInteger(n)&&n>0&&n<=30&&count()+n<=60)cart[p.id]=n;}renderCart();}});
 async function init(){
  if(catalogueOnly)setupCatalogueMode();
@@ -191,9 +218,10 @@ function setupCatalogueMode() {
   relabel('[data-t="trackingText"]','ordersUnavailable');
  }
  if(page==='admin'){
-  $('#admin-login').hidden=true;
-  relabel('[data-t="adminIntro"]','ordersUnavailable');
+  $('#admin-login').hidden=true;$('#admin-unavailable').hidden=false;
+  relabel('[data-t="adminIntro"]','adminOverview');
  }
 }
 init();
+
 

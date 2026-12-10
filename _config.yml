@@ -9,3 +9,10 @@ exclude:
   - orders.sqlite3
   - orders.sqlite3-shm
   - orders.sqlite3-wal
+
+  - web.py
+  - requirements.txt
+  - gunicorn.conf.py
+  - test_web.py
+  - tests
+  - DEPLOIEMENT.md

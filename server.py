@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Croiss'Delice — serveur local Python, SQLite, sans dépendance externe."""
+"""Puffberry — serveur local Python, SQLite, sans dépendance externe."""
 import argparse
 import hashlib
 import hmac
@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
-PUBLIC = ROOT / 'public'
+PUBLIC = ROOT / 'public' if (ROOT / 'public').is_dir() else ROOT
 CATALOGUE = json.loads((ROOT / 'catalogue.json').read_text())
 PRODUCTS = {p['id']: p for p in CATALOGUE}
 DB = Path(os.environ.get('CROISS_DB', ROOT / 'data' / 'orders.sqlite3'))
@@ -140,6 +140,51 @@ def translate_messages(language):
         return result
 
 
+
+
+def create_order(body, idem, token):
+    fields = validate_order(body)
+    if not re.fullmatch(r'[a-zA-Z0-9-]{20,100}', idem) or not re.fullmatch(r'[a-zA-Z0-9-]{20,100}', token):
+        raise ValueError('invalid_request')
+    fingerprint = digest(json.dumps(fields, sort_keys=True))
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        existing = db.execute('SELECT * FROM orders WHERE idem=?', (idem,)).fetchone()
+        if existing:
+            if existing['fingerprint'] != fingerprint or not hmac.compare_digest(existing['token'], digest(token)):
+                return 409, {'error': 'order_conflict'}
+            return 200, order_view(db, existing)
+        oid = 'PB-' + secrets.token_hex(4).upper()
+        total = sum(x['price'] * x['quantity'] for x in fields['items'])
+        payment = 'due_pickup' if fields['method'] == 'pickup' else 'pending_transfer'
+        db.execute('''INSERT INTO orders(id,token,idem,fingerprint,created,name,email,note,items,total,method,payment)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                   (oid, digest(token), idem, fingerprint, time.time(), fields['name'], fields['email'], fields['note'], json.dumps(fields['items']), total, fields['method'], payment))
+        row = db.execute('SELECT * FROM orders WHERE id=?', (oid,)).fetchone()
+        result = order_view(db, row)
+    return 201, result
+
+
+def change_order(oid, body):
+    if not isinstance(body, dict):
+        raise ValueError('invalid_request')
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT * FROM orders WHERE id=?', (oid,)).fetchone()
+        if not row:
+            return 404, {'error': 'order_not_found'}
+        status, payment = body.get('status', row['status']), body.get('payment', row['payment'])
+        if status != row['status'] and status not in TRANSITIONS[row['status']]:
+            raise ValueError('invalid_transition')
+        if payment != row['payment'] and not (payment == 'paid' and row['status'] != 'cancelled'):
+            raise ValueError('invalid_payment')
+        if status == 'completed' and payment != 'paid':
+            raise ValueError('payment_required')
+        db.execute('UPDATE orders SET status=?,payment=? WHERE id=?', (status, payment, oid))
+        result = order_view(db, db.execute('SELECT * FROM orders WHERE id=?', (oid,)).fetchone(), True)
+    return 200, result
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(PUBLIC), **kwargs)
@@ -186,6 +231,14 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == '/site-config.js':
+            data = b"window.CROISS_CONFIG = Object.freeze({mode: 'server', apiBase: ''});"
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/javascript; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path == '/api/catalogue':
             return self.respond(200, {'products': CATALOGUE, 'currency': 'CAD', 'interac': {'enabled': bool(INTERAC and RECIPIENT), 'email': INTERAC if RECIPIENT else '', 'recipient': RECIPIENT}, 'demo_prices': True, 'translation': {'enabled': bool(TRANSLATE_URL)}})
         if path == '/api/languages' or path.startswith('/api/translations/'):
@@ -212,12 +265,15 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith('/api/'):
             return self.respond(404, {'error': 'not_found'})
         # Static allowlist: database, config, Python source and directory lists are never served.
-        allowed = {'/', '/index.html', '/boutique.html', '/vente.html', '/paiement.html', '/suivi.html', '/admin.html', '/style.css', '/app.js', '/i18n.js', '/favicon.svg'}
+        allowed = {'/', '/index.html', '/boutique.html', '/vente.html', '/paiement.html', '/suivi.html', '/admin.html', '/style.css', '/app.js', '/i18n.js', '/favicon.svg', '/theme.js', '/theme.css'}
         if path == '/vente.html':
             self.path = '/boutique.html'
-        elif path not in allowed and not re.fullmatch(r'/images/Croiss-Delice-\d{2}\.png', path):
+        elif path not in allowed and not re.fullmatch(r'/(?:images/)?Croiss-Delice-\d{2}\.png', path):
             return self.respond(404, {'error': 'not_found'})
         return super().do_GET()
+
+    def do_HEAD(self):
+        self.send_error(405)
 
     def do_POST(self):
         if not self.same_origin():
@@ -226,50 +282,12 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if path == '/api/orders':
                 body = self.read_body()
-                fields = validate_order(body)
-                idem = self.headers.get('Idempotency-Key', '')
-                token = self.headers.get('X-Order-Token', '')
-                if not re.fullmatch(r'[a-zA-Z0-9-]{20,100}', idem) or not re.fullmatch(r'[a-zA-Z0-9-]{20,100}', token):
-                    raise ValueError('invalid_request')
-                fingerprint = digest(json.dumps(fields, sort_keys=True))
-                with connect() as db:
-                    db.execute('BEGIN IMMEDIATE')
-                    existing = db.execute('SELECT * FROM orders WHERE idem=?', (idem,)).fetchone()
-                    if existing:
-                        if existing['fingerprint'] != fingerprint or not hmac.compare_digest(existing['token'], digest(token)):
-                            return self.respond(409, {'error': 'order_conflict'})
-                        return self.respond(200, order_view(db, existing))
-                    oid = 'CD-' + secrets.token_hex(4).upper()
-                    total = sum(x['price'] * x['quantity'] for x in fields['items'])
-                    payment = 'due_pickup' if fields['method'] == 'pickup' else 'pending_transfer'
-                    db.execute('''INSERT INTO orders(id,token,idem,fingerprint,created,name,email,note,items,total,method,payment)
-                                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-                               (oid, digest(token), idem, fingerprint, time.time(), fields['name'], fields['email'], fields['note'], json.dumps(fields['items']), total, fields['method'], payment))
-                    row = db.execute('SELECT * FROM orders WHERE id=?', (oid,)).fetchone()
-                    result = order_view(db, row)
-                return self.respond(201, result)
+                return self.respond(*create_order(body, self.headers.get('Idempotency-Key', ''), self.headers.get('X-Order-Token', '')))
             if path.startswith('/api/admin/orders/'):
                 if not self.admin():
                     return self.respond(401, {'error': 'unauthorized'})
                 body = self.read_body()
-                if not isinstance(body, dict):
-                    raise ValueError('invalid_request')
-                oid = path.rsplit('/', 1)[-1]
-                with connect() as db:
-                    db.execute('BEGIN IMMEDIATE')
-                    row = db.execute('SELECT * FROM orders WHERE id=?', (oid,)).fetchone()
-                    if not row:
-                        return self.respond(404, {'error': 'order_not_found'})
-                    status, payment = body.get('status', row['status']), body.get('payment', row['payment'])
-                    if status != row['status'] and status not in TRANSITIONS[row['status']]:
-                        raise ValueError('invalid_transition')
-                    if payment != row['payment'] and not (payment == 'paid' and row['status'] != 'cancelled'):
-                        raise ValueError('invalid_payment')
-                    if status == 'completed' and payment != 'paid':
-                        raise ValueError('payment_required')
-                    db.execute('UPDATE orders SET status=?,payment=? WHERE id=?', (status, payment, oid))
-                    result = order_view(db, db.execute('SELECT * FROM orders WHERE id=?', (oid,)).fetchone(), True)
-                return self.respond(200, result)
+                return self.respond(*change_order(path.rsplit('/', 1)[-1], body))
             return self.respond(404, {'error': 'not_found'})
         except ValueError as error:
             return self.respond(400, {'error': str(error)})
@@ -286,8 +304,9 @@ if __name__ == '__main__':
     initialize()
     if not ADMIN_TOKEN:
         print('Gestion désactivée : définir CROISS_ADMIN_TOKEN pour accéder à /admin.html.')
-    print(f"Croiss’Delice : http://{args.host}:{args.port} — Ctrl+C pour arrêter.", flush=True)
+    print(f"Puffberry : http://{args.host}:{args.port} — Ctrl+C pour arrêter.", flush=True)
     try:
         ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
     except KeyboardInterrupt:
         print('\nServeur arrêté.')
+

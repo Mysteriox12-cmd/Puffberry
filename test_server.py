@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
-spec = importlib.util.spec_from_file_location('server', Path(__file__).resolve().parents[1] / 'server.py')
+spec = importlib.util.spec_from_file_location('server', Path(__file__).resolve().parent / 'server.py')
 s = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(s)
 
@@ -149,3 +149,4 @@ class OrderTests(unittest.TestCase):
             with self.subTest(page=page):self.assertEqual(self.request(page)[0],200)
 
 if __name__=='__main__':unittest.main(verbosity=2)
+
