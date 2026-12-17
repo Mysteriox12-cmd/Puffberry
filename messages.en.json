@@ -218,5 +218,6 @@
   "ingredients_croissant": "Puff pastry, cinnamon, sugar, butter. Contains milk (butter).",
   "ingredientNote_croissant": "The ingredients in the puff pastry and decorative drizzle, as well as possible traces of allergens, still need confirmation.",
   "ingredients_tresse": "Puff pastry, frozen strawberries, eggs, granulated white sugar, icing sugar. Contains eggs and strawberries.",
-  "ingredientNote_tresse": "The ingredients in the puff pastry and icing sugar, as well as possible traces of allergens, still need confirmation."
+  "ingredientNote_tresse": "The ingredients in the puff pastry and icing sugar, as well as possible traces of allergens, still need confirmation.",
+  "allergy_cinnamon": "Cinnamon"
 }

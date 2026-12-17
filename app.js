@@ -9,7 +9,7 @@ function saveStore(key, value) { try { localStorage.setItem(key, JSON.stringify(
 let lang = readStore('cd-language', 'fr');
 if (typeof lang !== 'string' || !/^[a-z]{2,3}(-[A-Za-z]+)?$/.test(lang)) lang='fr';
 if (!Object.hasOwn(translations,lang)) {
- const cached=readStore('pb-locale-v5-'+lang,null);
+ const cached=readStore('pb-locale-v6-'+lang,null);
  if(cached?.cart)try{translations[lang]=safeMessages(cached);}catch{}
 }
 if (!Object.hasOwn(translations,lang)) lang='fr';
@@ -96,8 +96,15 @@ function updatePreferences(){
 function renderPreferences(){
  const options=$('#allergy-options');
  if(!options)return;
- options.innerHTML=config.offers.allergens.map(code=>`<label><input type="checkbox" value="${code}" ${preferences.known.includes(code)?'checked':''}> ${escapeHTML(t('allergy_'+code))}</label>`).join('');
- options.onchange=()=>{preferences.known=$$('input:checked',options).map(input=>input.value);updatePreferences();};
+ // Keep an earlier declaration editable until the customer removes it.
+ const previous=(config.offers.otherAllergens||[]).filter(code=>preferences.known.includes(code));
+ const visible=[...config.offers.allergens,...previous];
+ options.innerHTML=visible.map(code=>`<label><input type="checkbox" value="${code}" ${preferences.known.includes(code)?'checked':''}> ${escapeHTML(t('allergy_'+code))}</label>`).join('');
+ options.onchange=({target})=>{
+  preferences.known=$$('input:checked',options).map(input=>input.value);
+  if(previous.includes(target.value)&&!target.checked)target.closest('label').remove();
+  updatePreferences();
+ };
  const other=$('#other-allergy');
  other.value=preferences.other;
  other.oninput=()=>{preferences.other=other.value;updatePreferences();};
@@ -383,14 +390,14 @@ $('#enable-translation').onclick=async()=>{
  button.disabled=true;message.textContent=t('loading');
  try{
   if(!translations[target]){
-   const cached=readStore('pb-locale-v5-'+target,null);
+   const cached=readStore('pb-locale-v6-'+target,null);
    if(cached) translations[target]=safeMessages(cached);
    else{
     let result;
     try{result=await browserMessages(target,message);}
     catch(e){if(!config.translation?.enabled)throw e;result=(await api('/api/translations/'+encodeURIComponent(target))).messages;}
     translations[target]=safeMessages(result);
-    saveStore('pb-locale-v5-'+target,translations[target]);
+    saveStore('pb-locale-v6-'+target,translations[target]);
    }
   }
   if(!$('#translation-dialog').open)return;
@@ -415,7 +422,7 @@ async function init(){
  translate();
  try{
   if(catalogueOnly){
-   const [products,offers]=await Promise.all([api('./catalogue.json?v=recettes1'),api('./offres.json?v=menu2')]);
+   const [products,offers]=await Promise.all([api('./catalogue.json?v=patisserie1'),api('./offres.json?v=patisserie1')]);
    config={products,offers,interac:{enabled:false},translation:{enabled:false}};
   }else config=await api('/api/catalogue');
   catalogue=config.products;restoreCart(cart);translate();

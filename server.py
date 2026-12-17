@@ -87,8 +87,9 @@ def shared_allergies(value):
     if not isinstance(value, dict):
         raise ValueError('invalid_allergies')
     codes, other = value.get('known', []), value.get('other', '')
-    if (not isinstance(codes, list) or len(codes) > len(OFFERS['allergens'])
-            or any(not isinstance(code, str) or code not in OFFERS['allergens'] for code in codes)
+    accepted = OFFERS['allergens'] + OFFERS.get('otherAllergens', [])
+    if (not isinstance(codes, list) or len(codes) > len(accepted)
+            or any(not isinstance(code, str) or code not in accepted for code in codes)
             or not isinstance(other, str) or len(other) > 160):
         raise ValueError('invalid_allergies')
     return {'known': sorted(set(codes)), 'other': other.strip()} if codes or other.strip() else {}

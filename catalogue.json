@@ -25,7 +25,8 @@
         "sw": "Unga wa tabaka (puff pastry), mdalasini, sukari, siagi. Ina maziwa (kutoka kwenye siagi)."
       },
       "contains": [
-        "milk"
+        "milk",
+        "cinnamon"
       ],
       "mayContain": [],
       "verified": false,

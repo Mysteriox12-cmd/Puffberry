@@ -66,12 +66,15 @@
     "nuts",
     "soy",
     "sesame",
+    "strawberry",
+    "apple",
+    "cinnamon"
+  ],
+  "otherAllergens": [
     "mustard",
     "fish",
     "crustacean",
     "mollusc",
-    "sulphites",
-    "strawberry",
-    "apple"
+    "sulphites"
   ]
 }
