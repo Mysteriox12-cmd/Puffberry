@@ -32,7 +32,7 @@ class HostedTests(unittest.TestCase):
 
     def test_customer_to_owner_and_payment(self):
         order, headers, body = self.place()
-        self.assertEqual(order['total'],850)
+        self.assertEqual(order['total'],800)
         self.assertEqual(order['payment'],'due_pickup')
         self.assertTrue(order['id'].startswith('PB-'))
         retry=self.client.post('/api/orders',json=body,headers=headers)

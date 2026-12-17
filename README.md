@@ -4,7 +4,7 @@ Boutique : https://mysteriox12-cmd.github.io/Puffberry/index.html
 
 ## Version publiée
 
-Nom Puffberry, 12 photos, panier persistant, français et anglais, thèmes clair/sombre/automatique. Le lien **Espace propriétaire** ouvre la gestion des commandes.
+La page [Nos produits](https://mysteriox12-cmd.github.io/Puffberry/produits.html) présente les quatre pâtisseries avec deux angles par produit. Le panier conserve les formules et les boissons. Le français et l’anglais sont intégrés. Les thèmes clair, sombre et automatique restent disponibles. Le lien **Espace propriétaire** ouvre la gestion des commandes.
 
 GitHub Pages ne peut pas recevoir les commandes : aucune commande ni aucun paiement n’est envoyé tant que le serveur n’est pas connecté. La page de gestion indique alors cette limite et ne demande aucune clé privée.
 
@@ -36,4 +36,8 @@ Après installation de `requirements.txt` dans un environnement virtuel :
 python3 -m unittest test_server test_web -v
 ```
 
-Le catalogue conserve des prix de démonstration. Confirmer prix, recettes, allergènes et modalités de retrait avant l’ouverture des commandes.
+## Produits, recettes et prix
+
+Chaque fiche de `catalogue.json` contient ses photos, ses descriptions et son objet `composition`. Saisir la liste exacte du fournisseur dans `ingredients` par langue (par exemple un objet avec les clés `fr` et `en`). Reporter les codes confirmés dans `contains` et les traces éventuelles dans `mayContain`. Passer `verified` à `true` seulement après vérification. Une composition inconnue reste signalée sur les fiches et pour les allergies déclarées. Les choix d’allergies restent dans l’onglet, sauf partage explicite avec la commande.
+
+`offres.json` contient les boissons et leurs suppléments en cents, ainsi que les règles du lot. Six pinwheels ou strudels, assortis au choix, coûtent 20 $ au lieu de 24 $. Les boissons sont facturées en plus. Les boissons initiales et leurs suppléments sont des exemples à valider (champ `drinksProvisional`). Les unitaires du chausson et du feuilleté reprennent les prix précédents. Confirmer également les modalités de retrait avant l’ouverture.

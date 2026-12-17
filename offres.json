@@ -1,0 +1,77 @@
+{
+  "bundle": {
+    "products": [
+      "croissant",
+      "tresse"
+    ],
+    "quantity": 6,
+    "price": 2000
+  },
+  "drinksProvisional": true,
+  "drinks": [
+    {
+      "id": "water",
+      "price": 100,
+      "name": {
+        "fr": "Eau",
+        "en": "Water",
+        "sw": "Maji"
+      },
+      "composition": {
+        "ingredients": null,
+        "contains": [],
+        "mayContain": [],
+        "verified": false
+      }
+    },
+    {
+      "id": "coffee",
+      "price": 200,
+      "name": {
+        "fr": "Café noir",
+        "en": "Black coffee",
+        "sw": "Kahawa nyeusi"
+      },
+      "composition": {
+        "ingredients": null,
+        "contains": [],
+        "mayContain": [],
+        "verified": false
+      }
+    },
+    {
+      "id": "latte",
+      "price": 300,
+      "name": {
+        "fr": "Café au lait de vache",
+        "en": "Coffee with cow’s milk",
+        "sw": "Kahawa yenye maziwa ya ng’ombe"
+      },
+      "composition": {
+        "ingredients": null,
+        "contains": [
+          "milk"
+        ],
+        "mayContain": [],
+        "verified": false
+      }
+    }
+  ],
+  "allergens": [
+    "milk",
+    "egg",
+    "wheat",
+    "gluten",
+    "peanut",
+    "nuts",
+    "soy",
+    "sesame",
+    "mustard",
+    "fish",
+    "crustacean",
+    "mollusc",
+    "sulphites",
+    "strawberry",
+    "apple"
+  ]
+}

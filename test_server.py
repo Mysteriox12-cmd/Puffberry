@@ -59,8 +59,31 @@ class OrderTests(unittest.TestCase):
     def test_prices_are_authoritative(self):
         code,o,_,_ = self.order(total=1, items=[{'id':'croissant','quantity':2,'price':1}])
         self.assertEqual(code,201)
-        self.assertEqual(o['total'],700)
+        self.assertEqual(o['total'],800)
         self.assertEqual(o['payment'],'due_pickup')
+
+    def test_mixed_bundle_keeps_drink_price_and_private_allergies(self):
+        items = [{'id':'croissant', 'formula':'B', 'drink':'latte', 'quantity':1, 'price':0},
+                 {'id':'tresse', 'quantity':5}]
+        allergies = {'known':['milk'], 'other':''}
+        code, order, headers, body = self.order(items=items, allergies=allergies)
+        self.assertEqual((code, order['total']), (201, 2300))
+        self.assertNotIn('allergies', order)
+        self.assertEqual(order['items'][0]['drinkName']['fr'], 'Café au lait de vache')
+        listing = self.request('/api/admin/orders', headers={'Authorization':'Bearer '+s.ADMIN_TOKEN})[1]
+        self.assertEqual(listing['orders'][0]['allergies'], allergies)
+        self.assertEqual(self.request('/api/orders', body, headers)[0], 200)
+        body['items'][0]['drink'] = 'water'
+        self.assertEqual(self.request('/api/orders', body, headers)[0], 409)
+
+    def test_bundle_boundaries_and_variant_validation(self):
+        for quantity, total in ((5,2000),(6,2000),(7,2400),(12,4000)):
+            with self.subTest(quantity=quantity):
+                self.assertEqual(self.order(items=[{'id':'tresse','quantity':quantity}])[1]['total'],total)
+        for changes in ({'formula':'A','drink':'latte'}, {'formula':'B'}, {'formula':'B','drink':'bad'},
+                        {'formula':'C'}, {'drink':[]}):
+            self.assertEqual(self.order(items=[{'id':'croissant','quantity':1,**changes}])[0],400)
+        self.assertEqual(self.order(allergies={'known':['undefined']})[0],400)
 
     def test_retry_and_conflict(self):
         _,o,h,b = self.order()

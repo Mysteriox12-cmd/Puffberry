@@ -69,9 +69,7 @@ def create_app():
 
     @app.get('/api/catalogue')
     def catalogue():
-        return jsonify(products=core.CATALOGUE, currency='CAD', demo_prices=True,
-                       interac={'enabled':bool(core.INTERAC and core.RECIPIENT), 'email':core.INTERAC if core.RECIPIENT else '', 'recipient':core.RECIPIENT},
-                       translation={'enabled':bool(core.TRANSLATE_URL)})
+        return jsonify(core.public_catalogue())
 
     @app.post('/api/orders')
     def place_order():
@@ -125,8 +123,7 @@ def create_app():
     def static(name='index.html'):
         if name == 'vente.html':
             name = 'boutique.html'
-        allowed = {'index.html','boutique.html','paiement.html','suivi.html','admin.html','style.css','theme.css','theme.js','app.js','i18n.js','favicon.svg'}
-        if name not in allowed and not re.fullmatch(r'(?:images/)?Croiss-Delice-\d{2}\.png', name):
+        if name not in core.PUBLIC_FILES and not re.fullmatch(r'(?:images/)?Croiss-Delice-\d{2}\.png', name):
             return jsonify(error='not_found'), 404
         return send_from_directory(core.PUBLIC, name)
 

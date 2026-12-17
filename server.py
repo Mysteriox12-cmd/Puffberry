@@ -20,6 +20,11 @@ ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / 'public' if (ROOT / 'public').is_dir() else ROOT
 CATALOGUE = json.loads((ROOT / 'catalogue.json').read_text())
 PRODUCTS = {p['id']: p for p in CATALOGUE}
+OFFERS = json.loads((ROOT / 'offres.json').read_text())
+DRINKS = {d['id']: d for d in OFFERS['drinks']}
+PUBLIC_FILES = {'index.html', 'boutique.html', 'produits.html', 'paiement.html', 'suivi.html',
+                'admin.html', 'style.css', 'app.js', 'i18n.js', 'favicon.svg', 'theme.js', 'theme.css'}
+PUBLIC_FILES.update(image.removeprefix('./') for p in CATALOGUE for image in p['images'])
 DB = Path(os.environ.get('CROISS_DB', ROOT / 'data' / 'orders.sqlite3'))
 ADMIN_TOKEN = os.environ.get('CROISS_ADMIN_TOKEN', '')
 INTERAC = os.environ.get('CROISS_INTERAC_EMAIL', '')
@@ -42,6 +47,7 @@ def initialize():
     DB.parent.mkdir(parents=True, exist_ok=True)
     with connect() as db:
         db.execute('PRAGMA journal_mode=WAL')
+        db.execute('BEGIN IMMEDIATE')
         db.execute('CREATE TABLE IF NOT EXISTS translations (language TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, messages TEXT NOT NULL)')
         db.execute('''CREATE TABLE IF NOT EXISTS orders (
           seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL,
@@ -49,6 +55,9 @@ def initialize():
           created REAL NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL,
           note TEXT NOT NULL, items TEXT NOT NULL, total INTEGER NOT NULL,
           method TEXT NOT NULL, payment TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting')''')
+        columns = {row['name'] for row in db.execute('PRAGMA table_info(orders)')}
+        if 'allergies' not in columns:
+            db.execute("ALTER TABLE orders ADD COLUMN allergies TEXT NOT NULL DEFAULT '{}'")
     if DB.exists():
         os.chmod(DB, 0o600)
 
@@ -64,8 +73,33 @@ def order_view(db, row, private=False):
     result = {k: row[k] for k in ('id', 'created', 'total', 'method', 'payment', 'status')}
     result.update(items=json.loads(row['items']), position=position)
     if private:
-        result.update(name=row['name'], email=row['email'], note=row['note'])
+        result.update(name=row['name'], email=row['email'], note=row['note'], allergies=json.loads(row['allergies']))
     return result
+
+
+def public_catalogue():
+    return {'products': CATALOGUE, 'offers': OFFERS, 'currency': 'CAD', 'demo_prices': True,
+            'interac': {'enabled': bool(INTERAC and RECIPIENT), 'email': INTERAC if RECIPIENT else '',
+                        'recipient': RECIPIENT}, 'translation': {'enabled': bool(TRANSLATE_URL)}}
+
+
+def shared_allergies(value):
+    if not isinstance(value, dict):
+        raise ValueError('invalid_allergies')
+    codes, other = value.get('known', []), value.get('other', '')
+    if (not isinstance(codes, list) or len(codes) > len(OFFERS['allergens'])
+            or any(not isinstance(code, str) or code not in OFFERS['allergens'] for code in codes)
+            or not isinstance(other, str) or len(other) > 160):
+        raise ValueError('invalid_allergies')
+    return {'known': sorted(set(codes)), 'other': other.strip()} if codes or other.strip() else {}
+
+
+def basket_total(items):
+    bundle = OFFERS['bundle']
+    eligible = sum(item['quantity'] for item in items if item['id'] in bundle['products'])
+    regular = PRODUCTS[bundle['products'][0]]['price'] * bundle['quantity']
+    discount = eligible // bundle['quantity'] * (regular - bundle['price'])
+    return sum(item['price'] * item['quantity'] for item in items) - discount
 
 
 def validate_order(body):
@@ -83,23 +117,36 @@ def validate_order(body):
     if method not in ('pickup', 'interac') or (method == 'interac' and not (INTERAC and RECIPIENT)):
         raise ValueError('invalid_method')
     items = body.get('items')
-    if not isinstance(items, list) or not 1 <= len(items) <= len(PRODUCTS):
+    if not isinstance(items, list) or not 1 <= len(items) <= 60:
         raise ValueError('invalid_cart')
-    clean, seen, total_qty = [], set(), 0
+    clean, seen, per_product = [], set(), {}
     for item in items:
         if not isinstance(item, dict):
             raise ValueError('invalid_cart')
         pid, qty = item.get('id'), item.get('quantity')
-        if not isinstance(pid, str) or pid not in PRODUCTS or pid in seen or type(qty) is not int or not 1 <= qty <= 30:
+        if not isinstance(pid, str) or pid not in PRODUCTS or type(qty) is not int or not 1 <= qty <= 30:
             raise ValueError('invalid_cart')
-        seen.add(pid)
-        total_qty += qty
+        formula, drink_id = item.get('formula', 'A'), item.get('drink')
+        if formula not in ('A', 'B') or (formula == 'A' and drink_id is not None):
+            raise ValueError('invalid_cart')
+        if formula == 'B' and (not isinstance(drink_id, str) or drink_id not in DRINKS):
+            raise ValueError('invalid_cart')
+        key = (pid, drink_id)
+        if key in seen:
+            raise ValueError('invalid_cart')
+        seen.add(key)
+        per_product[pid] = per_product.get(pid, 0) + qty
         product = PRODUCTS[pid]
-        clean.append({'id': pid, 'quantity': qty, 'price': product['price']})
-    if total_qty > 60:
+        line = {'id': pid, 'name': product['name'], 'quantity': qty, 'formula': formula,
+                'price': product['price']}
+        if formula == 'B':
+            drink = DRINKS[drink_id]
+            line.update(drink=drink_id, drinkName=drink['name'], price=line['price'] + drink['price'])
+        clean.append(line)
+    if sum(per_product.values()) > 60 or max(per_product.values()) > 30:
         raise ValueError('cart_limit')
-    clean.sort(key=lambda x: x['id'])
-    fields.update(items=clean, method=method)
+    clean.sort(key=lambda line: (line['id'], line.get('drink', '')))
+    fields.update(items=clean, method=method, allergies=shared_allergies(body.get('allergies', {})))
     return fields
 
 
@@ -142,6 +189,10 @@ def translate_messages(language):
 
 
 
+def order_choices(items):
+    return sorted((item['id'], item.get('formula', 'A'), item.get('drink', ''), item['quantity']) for item in items)
+
+
 def create_order(body, idem, token):
     fields = validate_order(body)
     if not re.fullmatch(r'[a-zA-Z0-9-]{20,100}', idem) or not re.fullmatch(r'[a-zA-Z0-9-]{20,100}', token):
@@ -151,15 +202,20 @@ def create_order(body, idem, token):
         db.execute('BEGIN IMMEDIATE')
         existing = db.execute('SELECT * FROM orders WHERE idem=?', (idem,)).fetchone()
         if existing:
-            if existing['fingerprint'] != fingerprint or not hmac.compare_digest(existing['token'], digest(token)):
+            # Compare customer choices, including for receipts created before formulas existed.
+            matches = (all(existing[key] == fields[key] for key in ('name', 'email', 'note', 'method'))
+                       and json.loads(existing['allergies']) == fields['allergies']
+                       and order_choices(json.loads(existing['items'])) == order_choices(fields['items']))
+            if not matches or not hmac.compare_digest(existing['token'], digest(token)):
                 return 409, {'error': 'order_conflict'}
             return 200, order_view(db, existing)
         oid = 'PB-' + secrets.token_hex(4).upper()
-        total = sum(x['price'] * x['quantity'] for x in fields['items'])
+        total = basket_total(fields['items'])
         payment = 'due_pickup' if fields['method'] == 'pickup' else 'pending_transfer'
-        db.execute('''INSERT INTO orders(id,token,idem,fingerprint,created,name,email,note,items,total,method,payment)
-                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-                   (oid, digest(token), idem, fingerprint, time.time(), fields['name'], fields['email'], fields['note'], json.dumps(fields['items']), total, fields['method'], payment))
+        db.execute('''INSERT INTO orders(id,token,idem,fingerprint,created,name,email,note,items,total,method,payment,allergies)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                   (oid, digest(token), idem, fingerprint, time.time(), fields['name'], fields['email'], fields['note'],
+                    json.dumps(fields['items']), total, fields['method'], payment, json.dumps(fields['allergies'])))
         row = db.execute('SELECT * FROM orders WHERE id=?', (oid,)).fetchone()
         result = order_view(db, row)
     return 201, result
@@ -240,7 +296,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(data)
             return
         if path == '/api/catalogue':
-            return self.respond(200, {'products': CATALOGUE, 'currency': 'CAD', 'interac': {'enabled': bool(INTERAC and RECIPIENT), 'email': INTERAC if RECIPIENT else '', 'recipient': RECIPIENT}, 'demo_prices': True, 'translation': {'enabled': bool(TRANSLATE_URL)}})
+            return self.respond(200, public_catalogue())
         if path == '/api/languages' or path.startswith('/api/translations/'):
             try:
                 if path == '/api/languages':
@@ -265,10 +321,9 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith('/api/'):
             return self.respond(404, {'error': 'not_found'})
         # Static allowlist: database, config, Python source and directory lists are never served.
-        allowed = {'/', '/index.html', '/boutique.html', '/vente.html', '/paiement.html', '/suivi.html', '/admin.html', '/style.css', '/app.js', '/i18n.js', '/favicon.svg', '/theme.js', '/theme.css'}
         if path == '/vente.html':
             self.path = '/boutique.html'
-        elif path not in allowed and not re.fullmatch(r'/(?:images/)?Croiss-Delice-\d{2}\.png', path):
+        elif path != '/' and path.removeprefix('/') not in PUBLIC_FILES and not re.fullmatch(r'/(?:images/)?Croiss-Delice-\d{2}\.png', path):
             return self.respond(404, {'error': 'not_found'})
         return super().do_GET()
 

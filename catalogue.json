@@ -1,62 +1,108 @@
 [
   {
     "id": "croissant",
-    "price": 350,
-    "images": [
-      "./Croiss-Delice-01.png",
-      "./Croiss-Delice-06.png",
-      "./Croiss-Delice-08.png"
-    ],
+    "slug": "pinwheel-au-churro",
+    "category": "croissants",
     "name": {
-      "fr": "Croissant doré",
-      "en": "Golden croissant",
-      "sw": "Kroisanti ya dhahabu"
+      "fr": "Pinwheel au churro",
+      "en": "Churro pinwheel",
+      "sw": "Pinwheel ya churro"
     },
-    "category": "croissants"
-  },
-  {
-    "id": "rectangle",
-    "price": 450,
+    "price": 400,
     "images": [
-      "./Croiss-Delice-02.png",
-      "./Croiss-Delice-03.png"
+      "./images/pinwheel-face.webp",
+      "./images/pinwheel-profil.webp"
     ],
-    "name": {
-      "fr": "Feuilleté classique",
-      "en": "Classic pastry",
-      "sw": "Keki ya tabaka"
+    "description": {
+      "fr": "Un croissant courbé façon churro, avec un feuilletage doré et de fins filets foncés.",
+      "en": "A curved, churro-style pastry with golden layers and a dark drizzle.",
+      "sw": "Keki iliyopinda ya mtindo wa churro, yenye tabaka za dhahabu na mistari myeusi."
     },
-    "category": "feuilletes"
+    "composition": {
+      "ingredients": null,
+      "contains": [],
+      "mayContain": [],
+      "verified": false
+    }
   },
   {
     "id": "tresse",
-    "price": 500,
-    "images": [
-      "./Croiss-Delice-04.png",
-      "./Croiss-Delice-05.png",
-      "./Croiss-Delice-07.png"
-    ],
+    "slug": "strudel-aux-fraises",
+    "category": "feuilletes",
     "name": {
-      "fr": "Feuilleté tressé",
-      "en": "Braided pastry",
-      "sw": "Keki iliyosukwa"
+      "fr": "Strudel aux fraises",
+      "en": "Strawberry strudel",
+      "sw": "Strudel ya stroberi"
     },
-    "category": "feuilletes"
+    "price": 400,
+    "images": [
+      "./images/strudel-face.webp",
+      "./images/strudel-dessus.webp"
+    ],
+    "description": {
+      "fr": "Un strudel doré dont les ouvertures laissent apparaître la garniture rouge, sous un voile de sucre.",
+      "en": "A golden strawberry strudel with red filling peeking through the pastry and a light dusting of sugar.",
+      "sw": "Strudel ya stroberi yenye tabaka za dhahabu, kijazo chekundu na sukari juu."
+    },
+    "composition": {
+      "ingredients": null,
+      "contains": [],
+      "mayContain": [],
+      "verified": false,
+      "flavour": "strawberry"
+    }
   },
   {
     "id": "triangle",
+    "slug": "chausson-aux-pommes",
+    "category": "chaussons",
+    "name": {
+      "fr": "Chausson aux pommes",
+      "en": "Apple turnover",
+      "sw": "Keki ya tufaha"
+    },
     "price": 450,
     "images": [
-      "./Croiss-Delice-09.png",
-      "./Croiss-Delice-10.png",
-      "./Croiss-Delice-11.png",
-      "./Croiss-Delice-12.png"
+      "./images/chausson-face.webp",
+      "./images/chausson-dessus.webp"
     ],
-    "name": {
-      "fr": "Chausson triangulaire",
-      "en": "Triangular filled pastry",
-      "sw": "Keki ya pembetatu"
+    "description": {
+      "fr": "Un chausson triangulaire aux pommes, fermé sur les bords et doré sur le dessus.",
+      "en": "A golden apple turnover folded into a triangle with neatly sealed edges.",
+      "sw": "Keki ya tufaha ya pembe tatu, yenye kingo zilizofungwa na uso wa dhahabu."
     },
-    "category": "chaussons"
+    "composition": {
+      "ingredients": null,
+      "contains": [],
+      "mayContain": [],
+      "verified": false,
+      "flavour": "apple"
+    }
+  },
+  {
+    "id": "rectangle",
+    "slug": "feuillete-classique",
+    "category": "feuilletes",
+    "name": {
+      "fr": "Feuilleté classique",
+      "en": "Classic flaky pastry",
+      "sw": "Keki ya tabaka"
+    },
+    "price": 450,
+    "images": [
+      "./images/classique-face.webp",
+      "./images/classique-dessus.webp"
+    ],
+    "description": {
+      "fr": "Un feuilleté rectangulaire aux bords festonnés. Ses couches dorées se dessinent tout autour de la pâte.",
+      "en": "A rectangular pastry with crimped edges and golden layers visible along the sides.",
+      "sw": "Keki ya mstatili yenye kingo zilizobanwa na tabaka za dhahabu zinazoonekana pembeni."
+    },
+    "composition": {
+      "ingredients": null,
+      "contains": [],
+      "mayContain": [],
+      "verified": false
+    }
   }
 ]
