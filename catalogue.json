@@ -84,7 +84,7 @@
       "en": "Apple turnover",
       "sw": "Keki ya tufaha"
     },
-    "price": 450,
+    "price": 400,
     "images": [
       "./images/chausson-face.webp",
       "./images/chausson-dessus.webp"
@@ -111,7 +111,7 @@
       "en": "Classic flaky pastry",
       "sw": "Keki ya tabaka"
     },
-    "price": 450,
+    "price": 400,
     "images": [
       "./images/classique-face.webp",
       "./images/classique-dessus.webp"
