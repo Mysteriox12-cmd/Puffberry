@@ -214,5 +214,9 @@
   "description_rectangle": "A rectangular pastry with crimped edges and golden layers visible along the sides.",
   "drink_water": "Water",
   "drink_coffee": "Black coffee",
-  "drink_latte": "Coffee with cow’s milk"
+  "drink_latte": "Coffee with cow’s milk",
+  "ingredients_croissant": "Puff pastry, cinnamon, sugar, butter. Contains milk (butter).",
+  "ingredientNote_croissant": "The ingredients in the puff pastry and decorative drizzle, as well as possible traces of allergens, still need confirmation.",
+  "ingredients_tresse": "Puff pastry, frozen strawberries, eggs, granulated white sugar, icing sugar. Contains eggs and strawberries.",
+  "ingredientNote_tresse": "The ingredients in the puff pastry and icing sugar, as well as possible traces of allergens, still need confirmation."
 }

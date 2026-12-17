@@ -9,7 +9,7 @@ function saveStore(key, value) { try { localStorage.setItem(key, JSON.stringify(
 let lang = readStore('cd-language', 'fr');
 if (typeof lang !== 'string' || !/^[a-z]{2,3}(-[A-Za-z]+)?$/.test(lang)) lang='fr';
 if (!Object.hasOwn(translations,lang)) {
- const cached=readStore('pb-locale-v4-'+lang,null);
+ const cached=readStore('pb-locale-v5-'+lang,null);
  if(cached?.cart)try{translations[lang]=safeMessages(cached);}catch{}
 }
 if (!Object.hasOwn(translations,lang)) lang='fr';
@@ -113,7 +113,8 @@ function drinkOptions(selected){
 function ingredients(food) {
  const items=localText(food.composition?.ingredients,'ingredients_'+food.id);
  const ingredientsText=Array.isArray(items)?items.join(', '):items;
- return escapeHTML(ingredientsText||t('unknownIngredients'));
+ const note=localText(food.composition?.ingredientNote,'ingredientNote_'+food.id);
+ return escapeHTML(ingredientsText||t('unknownIngredients'))+(note?'<br><small>'+escapeHTML(note)+'</small>':'');
 }
 function detailCard(p){
  const choice=choices.get(p.id)||{formula:'A',drink:''};
@@ -342,6 +343,10 @@ function sourceMessages(){
  const messages={...translations.en};
  for(const p of catalogue){
   messages['product_'+p.id]=p.name.en;messages['description_'+p.id]=p.description.en;
+  for(const field of ['ingredients','ingredientNote']){
+   const value=p.composition?.[field]?.en;
+   if(value)messages[field+'_'+p.id]=value;
+  }
  }
  for(const d of drinks())messages['drink_'+d.id]=d.name.en;
  return messages;
@@ -378,14 +383,14 @@ $('#enable-translation').onclick=async()=>{
  button.disabled=true;message.textContent=t('loading');
  try{
   if(!translations[target]){
-   const cached=readStore('pb-locale-v4-'+target,null);
+   const cached=readStore('pb-locale-v5-'+target,null);
    if(cached) translations[target]=safeMessages(cached);
    else{
     let result;
     try{result=await browserMessages(target,message);}
     catch(e){if(!config.translation?.enabled)throw e;result=(await api('/api/translations/'+encodeURIComponent(target))).messages;}
     translations[target]=safeMessages(result);
-    saveStore('pb-locale-v4-'+target,translations[target]);
+    saveStore('pb-locale-v5-'+target,translations[target]);
    }
   }
   if(!$('#translation-dialog').open)return;
@@ -410,7 +415,7 @@ async function init(){
  translate();
  try{
   if(catalogueOnly){
-   const [products,offers]=await Promise.all([api('./catalogue.json?v=menu2'),api('./offres.json?v=menu2')]);
+   const [products,offers]=await Promise.all([api('./catalogue.json?v=recettes1'),api('./offres.json?v=menu2')]);
    config={products,offers,interac:{enabled:false},translation:{enabled:false}};
   }else config=await api('/api/catalogue');
   catalogue=config.products;restoreCart(cart);translate();

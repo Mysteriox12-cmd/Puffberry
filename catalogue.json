@@ -19,10 +19,21 @@
       "sw": "Keki iliyopinda ya mtindo wa churro, yenye tabaka za dhahabu na mistari myeusi."
     },
     "composition": {
-      "ingredients": null,
-      "contains": [],
+      "ingredients": {
+        "fr": "Pâte feuilletée, cannelle, sucre, beurre. Contient du lait (beurre).",
+        "en": "Puff pastry, cinnamon, sugar, butter. Contains milk (butter).",
+        "sw": "Unga wa tabaka (puff pastry), mdalasini, sukari, siagi. Ina maziwa (kutoka kwenye siagi)."
+      },
+      "contains": [
+        "milk"
+      ],
       "mayContain": [],
-      "verified": false
+      "verified": false,
+      "ingredientNote": {
+        "fr": "La composition de la pâte feuilletée et du filet décoratif, ainsi que les traces possibles, restent à confirmer.",
+        "en": "The ingredients in the puff pastry and decorative drizzle, as well as possible traces of allergens, still need confirmation.",
+        "sw": "Viungo vya unga wa tabaka na vya mapambo ya juu, pamoja na athari zinazoweza kubaki za vizio, bado havijathibitishwa."
+      }
     }
   },
   {
@@ -45,11 +56,22 @@
       "sw": "Strudel ya stroberi yenye tabaka za dhahabu, kijazo chekundu na sukari juu."
     },
     "composition": {
-      "ingredients": null,
-      "contains": [],
+      "ingredients": {
+        "fr": "Pâte feuilletée, fraises surgelées, œufs, sucre blanc granulé, sucre à glacer. Contient des œufs et des fraises.",
+        "en": "Puff pastry, frozen strawberries, eggs, granulated white sugar, icing sugar. Contains eggs and strawberries.",
+        "sw": "Unga wa tabaka (puff pastry), stroberi zilizogandishwa, mayai, sukari nyeupe ya punje na sukari ya unga. Ina mayai na stroberi."
+      },
+      "contains": [
+        "egg",
+        "strawberry"
+      ],
       "mayContain": [],
       "verified": false,
-      "flavour": "strawberry"
+      "ingredientNote": {
+        "fr": "La composition de la pâte feuilletée et du sucre à glacer, ainsi que les traces possibles, restent à confirmer.",
+        "en": "The ingredients in the puff pastry and icing sugar, as well as possible traces of allergens, still need confirmation.",
+        "sw": "Viungo vya unga wa tabaka na vya sukari ya unga, pamoja na athari zinazoweza kubaki za vizio, bado havijathibitishwa."
+      }
     }
   },
   {
