@@ -410,7 +410,7 @@ async function init(){
  translate();
  try{
   if(catalogueOnly){
-   const [products,offers]=await Promise.all([api('./catalogue.json'),api('./offres.json')]);
+   const [products,offers]=await Promise.all([api('./catalogue.json?v=menu2'),api('./offres.json?v=menu2')]);
    config={products,offers,interac:{enabled:false},translation:{enabled:false}};
   }else config=await api('/api/catalogue');
   catalogue=config.products;restoreCart(cart);translate();
