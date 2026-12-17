@@ -46,7 +46,7 @@
       "en": "Strawberry strudel",
       "sw": "Strudel ya stroberi"
     },
-    "price": 300,
+    "price": 400,
     "images": [
       "./images/strudel-face.webp",
       "./images/strudel-dessus.webp"
